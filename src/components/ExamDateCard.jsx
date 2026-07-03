@@ -44,16 +44,15 @@ export default function ExamDateCard({ storage }) {
         </>
       )}
       <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
-        <label htmlFor="examDateInput" style={{ fontSize: '.78rem', opacity: .9 }}>試験日:</label>
+        <label htmlFor="examDateInput" style={{ fontSize: '.78rem', fontWeight: 700, color: 'var(--text-light)' }}>試験日:</label>
         <input
           id="examDateInput"
           type="date"
           value={examDate || ''}
           onChange={e => storage.updateSetting('examDate', e.target.value || null)}
           style={{
-            padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(255,255,255,.4)',
-            background: 'rgba(255,255,255,.15)', color: 'inherit', fontSize: '.85rem',
-            colorScheme: 'dark',
+            padding: '4px 8px', borderRadius: 6, border: '2px solid var(--ink)',
+            background: 'var(--card)', color: 'var(--text)', fontSize: '.85rem',
           }}
         />
       </div>
