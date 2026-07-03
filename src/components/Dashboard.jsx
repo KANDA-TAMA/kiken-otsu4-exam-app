@@ -1,11 +1,9 @@
 import { YEARS, CATEGORIES } from '../data/questions'
 import { renderFurigana, stripFurigana } from '../utils/furigana'
-
-const EXAM_DATE = new Date('2026-10-25T13:00:00+09:00')
+import ExamDateCard from './ExamDateCard'
 
 export default function Dashboard({ storage, navigate, startQuiz, questions }) {
   const now = new Date()
-  const daysLeft = Math.max(0, Math.ceil((EXAM_DATE - now) / (1000 * 60 * 60 * 24)))
   const isWeekend = now.getDay() === 0 || now.getDay() === 6
   const dailyGoal = isWeekend ? 120 : 30
   const todayStudy = storage.getTodayStudy()
@@ -25,11 +23,7 @@ export default function Dashboard({ storage, navigate, startQuiz, questions }) {
 
   return (
     <div className="fade-in">
-      <div className="countdown" style={{ marginBottom: 16 }}>
-        <div className="countdown-days">{daysLeft}</div>
-        <div className="countdown-label">試験まであと {daysLeft} 日</div>
-        <div className="countdown-date">2026年10月25日（日）13:00〜</div>
-      </div>
+      <ExamDateCard storage={storage} />
 
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="study-goal">
@@ -64,14 +58,14 @@ export default function Dashboard({ storage, navigate, startQuiz, questions }) {
         </div>
         <div className="stat-card">
           <div className="stat-value accent">{totalRounds}</div>
-          <div className="stat-label">過去問周回数</div>
+          <div className="stat-label">模試周回数</div>
         </div>
       </div>
 
       <div className="section-title">⚡ クイックスタート</div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
         <button className="btn btn-primary" onClick={() => navigate('yearSelect')}>
-          📅 年度別過去問
+          📝 模擬試験
         </button>
         <button className="btn btn-accent" onClick={() => navigate('categorySelect')}>
           📚 カテゴリ別演習
@@ -124,7 +118,7 @@ export default function Dashboard({ storage, navigate, startQuiz, questions }) {
         </>
       )}
 
-      <div className="section-title">📅 年度別進捗</div>
+      <div className="section-title">📝 模擬試験の進捗</div>
       <div className="year-grid">
         {Object.entries(YEARS).map(([key, info]) => {
           const rounds = storage.getYearRounds(key)
@@ -137,7 +131,7 @@ export default function Dashboard({ storage, navigate, startQuiz, questions }) {
               <div className="year-rounds">{rounds.length}周 / 5周</div>
               <div className="progress-bar thin" style={{ marginTop: 6 }}>
                 <div className="progress-fill success"
-                  style={{ width: `${(answeredInYear / yearQs.length) * 100}%` }} />
+                  style={{ width: `${yearQs.length ? (answeredInYear / yearQs.length) * 100 : 0}%` }} />
               </div>
               {rounds.length > 0 && (
                 <div className="year-score" style={{
@@ -175,4 +169,3 @@ function getWeakCategories(history, questions) {
     .sort((a, b) => a.rate - b.rate)
     .slice(0, 3)
 }
-

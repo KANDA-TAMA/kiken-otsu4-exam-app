@@ -1,7 +1,10 @@
 import { useState, useCallback } from 'react'
+import { SUBJECT_KEYS } from '../data/questions'
 
-const ACCOUNTS_KEY = 'kayaku_exam_accounts'
-const ACTIVE_KEY = 'kayaku_exam_active_user'
+// 甲種アプリ（kayaku_exam_*）と同一オリジン（GitHub Pages）で共存するため、
+// localStorage キーは必ず kiken_otsu4_* プレフィックスを使う
+const ACCOUNTS_KEY = 'kiken_otsu4_accounts'
+const ACTIVE_KEY = 'kiken_otsu4_active_user'
 
 // Pre-registered accounts (ID / password / display name)
 // Users can change passwords after first login
@@ -12,7 +15,7 @@ const DEFAULT_ACCOUNTS = [
 ]
 
 function getStorageKey(userId) {
-  return `kayaku_exam_v1_${userId}`
+  return `kiken_otsu4_v1_${userId}`
 }
 
 function loadAccounts() {
@@ -55,76 +58,22 @@ function getDefaultData() {
     examRounds: {},
     studyLog: {},
     bookmarks: [],
-    settings: { dailyGoalWeekday: 30, dailyGoalWeekend: 120 },
-  }
-}
-
-// Migrate data from old profile system or pre-profile system
-// Old system used kayaku_exam_profiles (array of {id, name}) and kayaku_exam_v1_{randomId}
-// Pre-profile system used kayaku_exam_v1 (single key, no suffix)
-function migrateOldData(userId) {
-  const newKey = getStorageKey(userId)
-  // Already has data under new key — no migration needed
-  if (localStorage.getItem(newKey)) return
-
-  // 1. Try migrating from old profile system
-  try {
-    const profilesRaw = localStorage.getItem('kayaku_exam_profiles')
-    if (profilesRaw) {
-      const profiles = JSON.parse(profilesRaw)
-      // Find old profiles that have actual data
-      const profilesWithData = profiles.filter(p => {
-        const oldData = localStorage.getItem(`kayaku_exam_v1_${p.id}`)
-        if (!oldData) return false
-        try {
-          const parsed = JSON.parse(oldData)
-          return Object.keys(parsed.questionHistory || {}).length > 0
-            || Object.keys(parsed.studyLog || {}).length > 0
-        } catch { return false }
-      })
-
-      if (profilesWithData.length > 0) {
-        // On each browser, there's typically only 1 active profile per device
-        // Migrate the first one with data (most likely the user on this device)
-        const oldProfile = profilesWithData[0]
-        const oldData = localStorage.getItem(`kayaku_exam_v1_${oldProfile.id}`)
-        if (oldData) {
-          localStorage.setItem(newKey, oldData)
-          console.log(`[Migration] Migrated data from profile "${oldProfile.name}" (${oldProfile.id}) → ${userId}`)
-          return
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('[Migration] Error reading old profiles:', e)
-  }
-
-  // 2. Try migrating from pre-profile single-user data
-  try {
-    const preProfileRaw = localStorage.getItem('kayaku_exam_v1')
-    if (preProfileRaw) {
-      const parsed = JSON.parse(preProfileRaw)
-      const hasData = Object.keys(parsed.questionHistory || {}).length > 0
-        || Object.keys(parsed.studyLog || {}).length > 0
-      if (hasData) {
-        localStorage.setItem(newKey, preProfileRaw)
-        console.log(`[Migration] Migrated pre-profile data → ${userId}`)
-        return
-      }
-    }
-  } catch (e) {
-    console.warn('[Migration] Error reading pre-profile data:', e)
+    // examDate: 乙4は年複数回実施のためユーザーごとにアプリ内で設定する（null = 未設定）
+    settings: { dailyGoalWeekday: 30, dailyGoalWeekend: 120, examDate: null },
   }
 }
 
 function loadData(userId) {
   if (!userId) return getDefaultData()
-  // Run migration before loading
-  migrateOldData(userId)
   try {
     const raw = localStorage.getItem(getStorageKey(userId))
     if (!raw) return getDefaultData()
-    return { ...getDefaultData(), ...JSON.parse(raw) }
+    const parsed = JSON.parse(raw)
+    return {
+      ...getDefaultData(),
+      ...parsed,
+      settings: { ...getDefaultData().settings, ...(parsed.settings || {}) },
+    }
   } catch { return getDefaultData() }
 }
 
@@ -203,6 +152,13 @@ export function useStorage(userId) {
     })
   }, [userId])
 
+  const updateSetting = useCallback((key, value) => {
+    save(prev => ({
+      ...prev,
+      settings: { ...prev.settings, [key]: value },
+    }))
+  }, [save])
+
   const recordAnswer = useCallback((questionId, isCorrect) => {
     save(prev => {
       const h = prev.questionHistory[questionId] || { attempts: 0, correct: 0, wrongCount: 0 }
@@ -222,18 +178,25 @@ export function useStorage(userId) {
     })
   }, [save])
 
-  const recordExamRound = useCallback((year, lawScore, sciScore, lawTotal, sciTotal) => {
+  // scores = { law: {correct, total}, physchem: {correct, total}, properties: {correct, total} }
+  // 乙4の合格基準: 出題された各科目すべてで60%以上
+  const recordExamRound = useCallback((setKey, scores) => {
     save(prev => {
-      const existing = prev.examRounds[year] || { rounds: [] }
+      const existing = prev.examRounds[setKey] || { rounds: [] }
+      const passed = SUBJECT_KEYS.every(s => {
+        const sc = scores[s]
+        if (!sc || sc.total === 0) return true
+        return sc.correct >= Math.ceil(sc.total * 0.6)
+      })
       return {
         ...prev,
         examRounds: {
           ...prev.examRounds,
-          [year]: {
+          [setKey]: {
             rounds: [...existing.rounds, {
               date: new Date().toISOString().slice(0, 10),
-              lawScore, sciScore, lawTotal, sciTotal,
-              passed: lawScore >= Math.ceil(lawTotal * 0.6) && sciScore >= Math.ceil(sciTotal * 0.6),
+              scores,
+              passed,
             }]
           }
         }
@@ -294,7 +257,7 @@ export function useStorage(userId) {
   }, [data.examRounds])
 
   return {
-    data, save, recordAnswer, recordExamRound, logStudy, resetAll,
+    data, save, updateSetting, recordAnswer, recordExamRound, logStudy, resetAll,
     getWrongQuestions, getAllWrongEver, getQuestionHistory, getTodayStudy, getYearRounds,
   }
 }

@@ -26,10 +26,10 @@ export default function LoginScreen({ onLogin, onGuestLogin }) {
       <div className="login-container">
         <div className="login-header">
           <div className="login-logo">
-            <span className="login-logo-icon">🔬</span>
+            <span className="login-logo-icon">⛽</span>
             <span className="login-logo-sub">EXAM TRAINING SYSTEM</span>
           </div>
-          <h1 className="login-title">甲種火薬類取扱保安責任者</h1>
+          <h1 className="login-title">危険物取扱者 乙種第4類</h1>
           <p className="login-subtitle">過去問学習システム</p>
         </div>
 
@@ -90,8 +90,8 @@ export default function LoginScreen({ onLogin, onGuestLogin }) {
         </div>
 
         <div className="login-footer">
-          <p>2026年10月25日（日）試験対策</p>
-          <p className="login-footer-copy">© 甲種火薬類取扱保安責任者 合格トレーニング</p>
+          <p>乙4（引火性液体）資格試験対策</p>
+          <p className="login-footer-copy">© 危険物取扱者 乙種第4類 合格トレーニング</p>
         </div>
       </div>
     </div>

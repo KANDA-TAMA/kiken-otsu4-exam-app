@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { useAuth, useStorage } from './hooks/useStorage'
-import { questions, YEARS, SUBJECTS, CATEGORIES } from './data/questions'
+import { questions, YEARS, CATEGORIES } from './data/questions'
 import LoginScreen from './components/LoginScreen'
 import Dashboard from './components/Dashboard'
 import YearSelect from './components/YearSelect'
@@ -12,7 +12,7 @@ import StudyPlan from './components/StudyPlan'
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ホーム', icon: '🏠' },
-  { id: 'yearSelect', label: '年度別', icon: '📅' },
+  { id: 'yearSelect', label: '模試', icon: '📝' },
   { id: 'categorySelect', label: 'カテゴリ', icon: '📚' },
   { id: 'wrongAnswers', label: '間違い', icon: '✏️' },
   { id: 'progress', label: '進捗', icon: '📊' },
@@ -77,8 +77,8 @@ function AppMain({ userId, userName, userRole, onLogout }) {
 
   const pageTitle = () => {
     switch (page) {
-      case 'dashboard': return '甲種火薬類取扱保安責任者'
-      case 'yearSelect': return '年度別過去問'
+      case 'dashboard': return '危険物取扱者 乙種第4類'
+      case 'yearSelect': return '模擬試験（本試験形式）'
       case 'categorySelect': return 'カテゴリ別演習'
       case 'quiz': {
         if (quizParams?.year) return `${YEARS[quizParams.year]?.label || ''} 演習`

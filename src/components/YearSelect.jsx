@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { YEARS } from '../data/questions'
+import { YEARS, SUBJECTS, SUBJECT_KEYS } from '../data/questions'
+import { roundCorrect, roundTotal } from '../utils/rounds'
 
 export default function YearSelect({ storage, startQuiz, questions }) {
   const [selectedSubject, setSelectedSubject] = useState(null)
@@ -7,23 +8,23 @@ export default function YearSelect({ storage, startQuiz, questions }) {
   return (
     <div className="fade-in">
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">🎯 目標: 全年度 5周以上</div>
+        <div className="card-header">🎯 目標: 全セット 5周以上</div>
         <p style={{ fontSize: '.85rem', color: 'var(--text-light)' }}>
-          各年度の過去問を繰り返し解くことで、出題パターンを把握しましょう。
-          法令・{'{火薬学|かがくがく}'}それぞれ12問以上正解で合格です。
+          本試験形式（法令15問・物理化学10問・性質消火10問の計35問）の模擬試験です。
+          合格基準は各科目60%以上（法令9問・物化6問・性消6問以上）。試験時間は2時間です。
         </p>
       </div>
 
       <div className="subject-toggle" style={{ marginBottom: 16 }}>
         <button className={!selectedSubject ? 'active' : ''} onClick={() => setSelectedSubject(null)}>
-          全科目 (40問)
+          全科目 (35問)
         </button>
-        <button className={selectedSubject === 'law' ? 'active' : ''} onClick={() => setSelectedSubject('law')}>
-          法令 (20問)
-        </button>
-        <button className={selectedSubject === 'science' ? 'active' : ''} onClick={() => setSelectedSubject('science')}>
-          火薬学 (20問)
-        </button>
+        {SUBJECT_KEYS.map(key => (
+          <button key={key} className={selectedSubject === key ? 'active' : ''}
+            onClick={() => setSelectedSubject(key)}>
+            {SUBJECTS[key].short} ({SUBJECTS[key].total}問)
+          </button>
+        ))}
       </div>
 
       <div className="year-grid">
@@ -35,9 +36,7 @@ export default function YearSelect({ storage, startQuiz, questions }) {
 
           const lastRound = rounds[rounds.length - 1]
           const bestRound = rounds.reduce((best, r) => {
-            const score = r.lawScore + r.sciScore
-            const bestScore = best ? best.lawScore + best.sciScore : -1
-            return score > bestScore ? r : best
+            return roundCorrect(r) > (best ? roundCorrect(best) : -1) ? r : best
           }, null)
 
           return (
@@ -59,12 +58,14 @@ export default function YearSelect({ storage, startQuiz, questions }) {
                   color: lastRound.passed ? 'var(--success)' : 'var(--danger)',
                   fontSize: '.78rem'
                 }}>
-                  最新: 法令{lastRound.lawScore}/{lastRound.lawTotal} 火薬学{lastRound.sciScore}/{lastRound.sciTotal}
+                  最新: {SUBJECT_KEYS.filter(s => lastRound.scores?.[s])
+                    .map(s => `${SUBJECTS[s].short}${lastRound.scores[s].correct}/${lastRound.scores[s].total}`)
+                    .join(' ')}
                 </div>
               )}
               {bestRound && (
                 <div style={{ fontSize: '.7rem', color: 'var(--text-light)' }}>
-                  最高: {bestRound.lawScore + bestRound.sciScore}/{bestRound.lawTotal + bestRound.sciTotal}
+                  最高: {roundCorrect(bestRound)}/{roundTotal(bestRound)}
                 </div>
               )}
             </div>
@@ -76,7 +77,7 @@ export default function YearSelect({ storage, startQuiz, questions }) {
         <div className="card-header">📊 周回サマリー</div>
         <table className="history-table">
           <thead>
-            <tr><th>年度</th><th>周回数</th><th>最新スコア</th><th>合格</th></tr>
+            <tr><th>セット</th><th>周回数</th><th>最新スコア</th><th>合格</th></tr>
           </thead>
           <tbody>
             {Object.entries(YEARS).map(([key, info]) => {
@@ -86,7 +87,7 @@ export default function YearSelect({ storage, startQuiz, questions }) {
                 <tr key={key}>
                   <td>{info.label}</td>
                   <td>{rounds.length}</td>
-                  <td>{last ? `${last.lawScore + last.sciScore}/${last.lawTotal + last.sciTotal}` : '-'}</td>
+                  <td>{last ? `${roundCorrect(last)}/${roundTotal(last)}` : '-'}</td>
                   <td style={{ color: last?.passed ? 'var(--success)' : 'var(--text-light)', fontWeight: 600 }}>
                     {last ? (last.passed ? '○' : '✕') : '-'}
                   </td>

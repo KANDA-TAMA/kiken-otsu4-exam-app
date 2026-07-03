@@ -1,35 +1,45 @@
 import { useMemo } from 'react'
 import { YEARS } from '../data/questions'
-
-const EXAM_DATE = new Date('2026-10-25T13:00:00+09:00')
+import ExamDateCard, { getDaysLeft } from './ExamDateCard'
 
 export default function StudyPlan({ storage, questions }) {
   const now = new Date()
-  const daysLeft = Math.max(0, Math.ceil((EXAM_DATE - now) / (1000 * 60 * 60 * 24)))
-  const weeksLeft = Math.ceil(daysLeft / 7)
+  const examDate = storage.data.settings.examDate
+  const daysLeftRaw = getDaysLeft(examDate)
+  const daysLeft = daysLeftRaw === null ? null : Math.max(0, daysLeftRaw)
+  const weeksLeft = daysLeft === null ? null : Math.ceil(daysLeft / 7)
   const todayStudy = storage.getTodayStudy()
   const isWeekend = now.getDay() === 0 || now.getDay() === 6
 
+  const numSets = Object.keys(YEARS).length
+  const targetRoundsPerSet = 5
+
   const plan = useMemo(() => {
     const weeklyMinutes = 30 * 5 + 120 * 2 // 平日30分×5 + 休日120分×2 = 390分/週
-    const totalPlannedMinutes = weeklyMinutes * weeksLeft
-    const totalPlannedHours = Math.round(totalPlannedMinutes / 60)
+    const totalPlannedMinutes = weeksLeft === null ? null : weeklyMinutes * weeksLeft
+    const totalPlannedHours = totalPlannedMinutes === null ? null : Math.round(totalPlannedMinutes / 60)
     const actualMinutes = Object.values(storage.data.studyLog).reduce((s, d) => s + d.minutes, 0)
 
     const totalRounds = Object.values(storage.data.examRounds)
       .reduce((s, yr) => s + yr.rounds.length, 0)
-    const targetTotalRounds = 7 * 5 // 7年度 × 5周
+    const targetTotalRounds = numSets * targetRoundsPerSet
 
     const yearsNeedingRounds = Object.entries(YEARS).map(([key, info]) => {
       const rounds = storage.getYearRounds(key)
-      return { key, label: info.label, rounds: rounds.length, remaining: Math.max(0, 5 - rounds.length) }
+      return { key, label: info.label, rounds: rounds.length, remaining: Math.max(0, targetRoundsPerSet - rounds.length) }
     }).filter(y => y.remaining > 0)
+
+    // 残り周回数から必要ペースを算出（試験日設定時のみ）
+    const remainingRounds = yearsNeedingRounds.reduce((s, y) => s + y.remaining, 0)
+    const roundsPerWeek = weeksLeft && weeksLeft > 0 && remainingRounds > 0
+      ? Math.ceil(remainingRounds / weeksLeft * 10) / 10
+      : null
 
     return {
       weeklyMinutes, totalPlannedHours, actualMinutes,
-      totalRounds, targetTotalRounds, yearsNeedingRounds
+      totalRounds, targetTotalRounds, yearsNeedingRounds, remainingRounds, roundsPerWeek,
     }
-  }, [storage, weeksLeft])
+  }, [storage, weeksLeft, numSets])
 
   const studyStreaks = useMemo(() => {
     const log = storage.data.studyLog
@@ -55,19 +65,15 @@ export default function StudyPlan({ storage, questions }) {
   }, [storage.data.studyLog, now])
 
   const milestones = [
-    { label: '1周目完了', target: 7, current: plan.totalRounds >= 7 ? 7 : plan.totalRounds, done: plan.totalRounds >= 7 },
-    { label: '3周目完了', target: 21, current: Math.min(21, plan.totalRounds), done: plan.totalRounds >= 21 },
-    { label: '5周目完了 (目標)', target: 35, current: Math.min(35, plan.totalRounds), done: plan.totalRounds >= 35 },
+    { label: '1周目完了', target: numSets, current: Math.min(numSets, plan.totalRounds), done: plan.totalRounds >= numSets },
+    { label: '3周目完了', target: numSets * 3, current: Math.min(numSets * 3, plan.totalRounds), done: plan.totalRounds >= numSets * 3 },
+    { label: `5周目完了 (目標)`, target: plan.targetTotalRounds, current: Math.min(plan.targetTotalRounds, plan.totalRounds), done: plan.totalRounds >= plan.targetTotalRounds },
     { label: '全問正答率80%以上', target: 100, current: getOverallMastery(storage, questions), done: getOverallMastery(storage, questions) >= 80 },
   ]
 
   return (
     <div className="fade-in">
-      <div className="countdown" style={{ marginBottom: 16 }}>
-        <div className="countdown-days">{daysLeft}</div>
-        <div className="countdown-label">試験まで残り{daysLeft}日（{weeksLeft}週間）</div>
-        <div className="countdown-date">2026年10月25日（日）KFC Hall&Rooms</div>
-      </div>
+      <ExamDateCard storage={storage} />
 
       <div className="card" style={{ marginBottom: 12 }}>
         <div className="card-header">📖 本日の学習</div>
@@ -102,10 +108,38 @@ export default function StudyPlan({ storage, questions }) {
           <div className="stat-label">累計学習時間</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">{plan.totalPlannedHours}h</div>
+          <div className="stat-value">{plan.totalPlannedHours === null ? '--' : `${plan.totalPlannedHours}h`}</div>
           <div className="stat-label">残り予定時間</div>
         </div>
       </div>
+
+      {daysLeft !== null && plan.remainingRounds > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-header">⏱ 合格までのペース</div>
+          <div style={{ fontSize: '.85rem', lineHeight: 1.8 }}>
+            <p>
+              残り<strong>{daysLeft}日（{weeksLeft}週間）</strong>で、
+              目標の全{numSets}セット×{targetRoundsPerSet}周まで
+              あと<strong>{plan.remainingRounds}周</strong>です。
+            </p>
+            {plan.roundsPerWeek !== null && (
+              <p style={{ marginTop: 4 }}>
+                → 週に<strong>約{plan.roundsPerWeek}周</strong>（1周=35問・約40〜60分）のペースで達成できます。
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {daysLeft === null && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-header">⏱ 合格までのペース</div>
+          <p style={{ fontSize: '.85rem', color: 'var(--text-light)' }}>
+            試験日を設定すると、残り日数から必要な学習ペース（週あたりの周回数・学習時間）を自動計算します。
+            上のカードから試験日を入力してください。
+          </p>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-header">🏆 マイルストーン</div>
@@ -128,32 +162,32 @@ export default function StudyPlan({ storage, questions }) {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">📋 推奨学習スケジュール</div>
+        <div className="card-header">📋 推奨学習ステップ</div>
         <div style={{ fontSize: '.85rem', lineHeight: 1.8, color: 'var(--text)' }}>
           <p style={{ marginBottom: 8 }}>
-            <strong>【Phase 1】基礎固め（〜7月末）</strong><br />
-            全年度を1周する。法令・火薬学の基本概念を理解し、出題パターンに慣れる。
-            間違えた問題は解説を熟読。
+            <strong>【Step 1】基礎固め（試験日までの前半）</strong><br />
+            全セットを1周する。法令・物理化学・性質消火の基本概念を理解し、
+            出題パターンに慣れる。間違えた問題は解説を熟読。
           </p>
           <p style={{ marginBottom: 8 }}>
-            <strong>【Phase 2】弱点克服（8月）</strong><br />
-            2-3周目。カテゴリ別演習で苦手分野を重点的に学習。
+            <strong>【Step 2】弱点克服（中盤）</strong><br />
+            2〜3周目。カテゴリ別演習で苦手分野を重点的に学習。
             間違いノートを活用し、同じ間違いを繰り返さない。
           </p>
           <p style={{ marginBottom: 8 }}>
-            <strong>【Phase 3】仕上げ（9月〜10月）</strong><br />
-            4-5周目。本番を意識した時間制限付き演習。
-            全年度で安定して合格ラインを超えることを目標に。
+            <strong>【Step 3】仕上げ（試験直前2〜3週間）</strong><br />
+            4〜5周目。本番を意識した時間配分（35問を2時間以内）で演習。
+            全セットで安定して各科目60%以上を超えることを目標に。
           </p>
         </div>
       </div>
 
       {plan.yearsNeedingRounds.length > 0 && (
         <div className="card">
-          <div className="card-header">📅 残り周回数</div>
+          <div className="card-header">📝 残り周回数</div>
           <table className="history-table">
             <thead>
-              <tr><th>年度</th><th>完了</th><th>残り</th></tr>
+              <tr><th>セット</th><th>完了</th><th>残り</th></tr>
             </thead>
             <tbody>
               {plan.yearsNeedingRounds.map(y => (

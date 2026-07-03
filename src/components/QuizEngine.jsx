@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { CATEGORIES } from '../data/questions'
+import { CATEGORIES, SUBJECTS, SUBJECT_KEYS } from '../data/questions'
 import { renderFurigana } from '../utils/furigana'
 
-const CHOICE_LABELS = ['ア', 'イ', 'ウ', 'エ', 'オ', 'カ']
+// 乙4は五肢択一（本試験の表記に合わせて数字ラベル）
+const CHOICE_LABELS = ['1', '2', '3', '4', '5']
 
 export default function QuizEngine({ questions: qs, storage, onFinish, params }) {
+  const [quizList, setQuizList] = useState(qs)
+  const [isRetry, setIsRetry] = useState(false)
   const [currentIdx, setCurrentIdx] = useState(0)
   const [selected, setSelected] = useState(null)
   const [answered, setAnswered] = useState(false)
@@ -19,8 +22,8 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
     return () => clearInterval(timerRef.current)
   }, [startTime])
 
-  const currentQ = qs[currentIdx]
-  const total = qs.length
+  const currentQ = quizList[currentIdx]
+  const total = quizList.length
 
   const handleSelect = useCallback((idx) => {
     if (answered) return
@@ -40,14 +43,16 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
       clearInterval(timerRef.current)
       const mins = Math.max(1, Math.round(elapsed / 60))
       storage.logStudy(mins, total)
-      if (params.year) {
-        const lawCorrect = results.filter((r, i) => qs[i].subject === 'law' && r.correct).length +
-          (qs[currentIdx]?.subject === 'law' && selected === currentQ.answer ? 1 : 0)
-        const sciCorrect = results.filter((r, i) => qs[i].subject === 'science' && r.correct).length +
-          (qs[currentIdx]?.subject === 'science' && selected === currentQ.answer ? 1 : 0)
-        const lawTotal = qs.filter(q => q.subject === 'law').length
-        const sciTotal = qs.filter(q => q.subject === 'science').length
-        storage.recordExamRound(params.year, lawCorrect, sciCorrect, lawTotal, sciTotal)
+      if (params.year && !isRetry) {
+        // 科目別スコアを集計して周回として記録（resultsは全問解答済み）
+        const scores = {}
+        for (const key of SUBJECT_KEYS) {
+          const totalInSubject = quizList.filter(q => q.subject === key).length
+          if (totalInSubject === 0) continue
+          const correct = results.filter((r, i) => quizList[i].subject === key && r.correct).length
+          scores[key] = { correct, total: totalInSubject }
+        }
+        storage.recordExamRound(params.year, scores)
       }
       setShowScore(true)
       return
@@ -56,11 +61,11 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
     setSelected(null)
     setAnswered(false)
     window.scrollTo(0, 0)
-  }, [currentIdx, total, elapsed, storage, params, results, qs, selected, currentQ])
+  }, [currentIdx, total, elapsed, storage, params, results, quizList, isRetry])
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-  if (!qs.length) {
+  if (!quizList.length) {
     return (
       <div className="empty-state fade-in">
         <div className="empty-state-icon">📭</div>
@@ -73,13 +78,16 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
   if (showScore) {
     const totalCorrect = results.filter(r => r.correct).length
     const pct = Math.round((totalCorrect / total) * 100)
-    const lawQs = qs.filter(q => q.subject === 'law')
-    const sciQs = qs.filter(q => q.subject === 'science')
-    const lawCorrect = results.filter((r, i) => qs[i].subject === 'law' && r.correct).length
-    const sciCorrect = results.filter((r, i) => qs[i].subject === 'science' && r.correct).length
-    const lawPass = lawQs.length === 0 || lawCorrect >= Math.ceil(lawQs.length * 0.6)
-    const sciPass = sciQs.length === 0 || sciCorrect >= Math.ceil(sciQs.length * 0.6)
-    const passed = lawPass && sciPass
+
+    // 科目別の合否（出題された科目のみ判定。各科目60%以上で合格）
+    const subjectResults = SUBJECT_KEYS.map(key => {
+      const subjectQs = quizList.filter(q => q.subject === key)
+      if (subjectQs.length === 0) return null
+      const correct = results.filter((r, i) => quizList[i].subject === key && r.correct).length
+      const passLine = Math.ceil(subjectQs.length * 0.6)
+      return { key, label: SUBJECTS[key].short, correct, total: subjectQs.length, passLine, pass: correct >= passLine }
+    }).filter(Boolean)
+    const passed = subjectResults.every(s => s.pass)
 
     return (
       <div className="fade-in">
@@ -91,22 +99,17 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
           <div className="score-message" style={{ color: passed ? 'var(--success)' : 'var(--danger)' }}>
             {passed ? '合格ライン達成！' : '合格ラインに届きませんでした'}
           </div>
-          {lawQs.length > 0 && sciQs.length > 0 && (
+          {subjectResults.length > 1 && (
             <div className="score-detail">
-              <div className="score-subject" style={{ borderColor: lawPass ? 'var(--success)' : 'var(--danger)' }}>
-                <div className="score-subject-name">法令</div>
-                <div className="score-subject-value" style={{ color: lawPass ? 'var(--success)' : 'var(--danger)' }}>
-                  {lawCorrect}/{lawQs.length}
+              {subjectResults.map(s => (
+                <div key={s.key} className="score-subject" style={{ borderColor: s.pass ? 'var(--success)' : 'var(--danger)' }}>
+                  <div className="score-subject-name">{s.label}</div>
+                  <div className="score-subject-value" style={{ color: s.pass ? 'var(--success)' : 'var(--danger)' }}>
+                    {s.correct}/{s.total}
+                  </div>
+                  <div style={{ fontSize: '.7rem', color: 'var(--text-light)' }}>合格: {s.passLine}問以上</div>
                 </div>
-                <div style={{ fontSize: '.7rem', color: 'var(--text-light)' }}>合格: {Math.ceil(lawQs.length * 0.6)}問以上</div>
-              </div>
-              <div className="score-subject" style={{ borderColor: sciPass ? 'var(--success)' : 'var(--danger)' }}>
-                <div className="score-subject-name">火薬学</div>
-                <div className="score-subject-value" style={{ color: sciPass ? 'var(--success)' : 'var(--danger)' }}>
-                  {sciCorrect}/{sciQs.length}
-                </div>
-                <div style={{ fontSize: '.7rem', color: 'var(--text-light)' }}>合格: {Math.ceil(sciQs.length * 0.6)}問以上</div>
-              </div>
+              ))}
             </div>
           )}
           <div style={{ fontSize: '.85rem', color: 'var(--text-light)', marginBottom: 16 }}>
@@ -117,11 +120,14 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
             {results.some(r => !r.correct) && (
               <button className="btn btn-accent" onClick={() => {
                 const wrongIds = results.filter(r => !r.correct).map(r => r.id)
+                setQuizList(quizList.filter(q => wrongIds.includes(q.id)))
+                setIsRetry(true)
                 setCurrentIdx(0)
                 setSelected(null)
                 setAnswered(false)
                 setResults([])
                 setShowScore(false)
+                window.scrollTo(0, 0)
               }}>
                 間違えた問題をやり直す
               </button>
@@ -139,7 +145,7 @@ export default function QuizEngine({ questions: qs, storage, onFinish, params })
               {results.map((r, i) => (
                 <tr key={i}>
                   <td>{i + 1}</td>
-                  <td style={{ fontSize: '.78rem' }}>{renderFurigana(CATEGORIES[qs[i].category]?.label)}</td>
+                  <td style={{ fontSize: '.78rem' }}>{renderFurigana(CATEGORIES[quizList[i].category]?.label)}</td>
                   <td style={{ color: r.correct ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>
                     {r.correct ? '○' : '✕'}
                   </td>

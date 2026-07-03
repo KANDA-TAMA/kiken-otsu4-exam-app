@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { CATEGORIES } from '../data/questions'
+import { CATEGORIES, SUBJECTS, SUBJECT_KEYS } from '../data/questions'
 import { renderFurigana } from '../utils/furigana'
 
 export default function CategorySelect({ storage, startQuiz, questions }) {
   const [filter, setFilter] = useState('all')
 
-  const lawCats = Object.entries(CATEGORIES).filter(([, c]) => c.subject === 'law')
-  const sciCats = Object.entries(CATEGORIES).filter(([, c]) => c.subject === 'science')
+  const catsBySubject = SUBJECT_KEYS.map(key => ({
+    key,
+    label: `${SUBJECTS[key].icon} ${SUBJECTS[key].label}`,
+    cats: Object.entries(CATEGORIES).filter(([, c]) => c.subject === key),
+  }))
 
   const getCatStats = (catKey) => {
     const catQs = questions.filter(q => q.category === catKey)
@@ -32,9 +35,9 @@ export default function CategorySelect({ storage, startQuiz, questions }) {
   }
 
   const renderCategoryList = (categories, subjectLabel) => (
-    <>
+    <div key={subjectLabel}>
       <div className="section-title">{subjectLabel}</div>
-      <div className="category-list">
+      <div className="category-list" style={{ marginBottom: 16 }}>
         {categories.map(([key, cat]) => {
           const stats = getCatStats(key)
           return (
@@ -70,7 +73,7 @@ export default function CategorySelect({ storage, startQuiz, questions }) {
           )
         })}
       </div>
-    </>
+    </div>
   )
 
   return (
@@ -83,19 +86,21 @@ export default function CategorySelect({ storage, startQuiz, questions }) {
 
       <div className="filter-bar">
         <button className={`filter-chip ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>全て</button>
-        <button className={`filter-chip ${filter === 'law' ? 'active' : ''}`} onClick={() => setFilter('law')}>法令</button>
-        <button className={`filter-chip ${filter === 'science' ? 'active' : ''}`} onClick={() => setFilter('science')}>火薬学</button>
+        {SUBJECT_KEYS.map(key => (
+          <button key={key} className={`filter-chip ${filter === key ? 'active' : ''}`}
+            onClick={() => setFilter(key)}>{SUBJECTS[key].short}</button>
+        ))}
         <button className={`filter-chip ${filter === 'weak' ? 'active' : ''}`} onClick={() => setFilter('weak')}>苦手のみ</button>
       </div>
 
-      {(filter === 'all' || filter === 'law') && renderCategoryList(
-        filter === 'weak' ? lawCats.filter(([k]) => { const s = getCatStats(k); return s.rate >= 0 && s.rate < 60 }) : lawCats,
-        '📜 法令'
-      )}
-      {(filter === 'all' || filter === 'science') && renderCategoryList(
-        filter === 'weak' ? sciCats.filter(([k]) => { const s = getCatStats(k); return s.rate >= 0 && s.rate < 60 }) : sciCats,
-        '🔬 火薬学'
-      )}
+      {catsBySubject.map(group => {
+        if (filter !== 'all' && filter !== 'weak' && filter !== group.key) return null
+        const cats = filter === 'weak'
+          ? group.cats.filter(([k]) => { const s = getCatStats(k); return s.rate >= 0 && s.rate < 60 })
+          : group.cats
+        if (cats.length === 0) return null
+        return renderCategoryList(cats, group.label)
+      })}
     </div>
   )
 }

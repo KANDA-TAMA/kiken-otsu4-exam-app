@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { YEARS, CATEGORIES } from '../data/questions'
+import { YEARS, CATEGORIES, SUBJECTS, SUBJECT_KEYS } from '../data/questions'
 import { renderFurigana } from '../utils/furigana'
+import { roundCorrect } from '../utils/rounds'
 
 export default function Progress({ storage, questions }) {
   const totalQs = questions.length
@@ -63,7 +64,7 @@ export default function Progress({ storage, questions }) {
         </div>
         <div className="stat-card">
           <div className="stat-value">{stats.totalRounds}</div>
-          <div className="stat-label">過去問周回</div>
+          <div className="stat-label">模試周回</div>
         </div>
       </div>
 
@@ -87,17 +88,14 @@ export default function Progress({ storage, questions }) {
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">📅 年度別達成状況</div>
+        <div className="card-header">📝 模擬試験の達成状況</div>
         <table className="history-table">
           <thead>
-            <tr><th>年度</th><th>周回</th><th>解答</th><th>習得</th><th>最高点</th></tr>
+            <tr><th>セット</th><th>周回</th><th>解答</th><th>習得</th><th>最高点</th></tr>
           </thead>
           <tbody>
             {yearStats.map(y => {
-              const best = y.roundData.reduce((b, r) => {
-                const s = r.lawScore + r.sciScore
-                return s > (b || 0) ? s : b
-              }, 0)
+              const best = y.roundData.reduce((b, r) => Math.max(b, roundCorrect(r)), 0)
               return (
                 <tr key={y.key}>
                   <td style={{ fontWeight: 600 }}>{y.label}</td>
@@ -116,15 +114,12 @@ export default function Progress({ storage, questions }) {
         </table>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card-header">📜 法令カテゴリ</div>
-        {categoryStats.filter(c => c.subject === 'law').map(renderCatRow)}
-      </div>
-
-      <div className="card">
-        <div className="card-header">🔬 火薬学カテゴリ</div>
-        {categoryStats.filter(c => c.subject === 'science').map(renderCatRow)}
-      </div>
+      {SUBJECT_KEYS.map(key => (
+        <div key={key} className="card" style={{ marginBottom: 16 }}>
+          <div className="card-header">{SUBJECTS[key].icon} {SUBJECTS[key].label}カテゴリ</div>
+          {categoryStats.filter(c => c.subject === key).map(renderCatRow)}
+        </div>
+      ))}
 
       {stats.totalAttempts > 0 && (
         <div className="card" style={{ marginTop: 16 }}>
